@@ -103,7 +103,7 @@ EXPECTED_FILES = [
     ("Summary", "viruses/viruses-all-metadata.tsv.gz", None),
     ("Summary", "viruses/viruses-cluster-stats.tsv.gz", None),
     ("Summary", "plasmids/plasmids-all-metadata.tsv.gz", None),
-    ("Summary", "viruses/cluster_representatives/viruses_reps_source_sankey.html", None),
+    ("Summary", "viruses/cluster_representatives/host_detection/source_genomes/website/viruses_reps_source_sankey.html", None),
     ("Summary", "plasmids/cluster_representatives/plasmids_reps_source_sankey.html", None),
     # Additional data
     ("Additional data", "additional_data/rename_mapfile.tsv", None),

@@ -16,7 +16,8 @@ process SANKEY_PLOT {
     record(
         meta: meta,
         sankey_html: file("*sankey.html", optional: true),
-        sankey_tsv: file("*sankey.tsv", optional: true)     // the links the plot is drawn from
+        sankey_tsv: file("*sankey.tsv", optional: true),    // the links the plot is drawn from
+        krona_tsv: file("*_counts.tsv", optional: true)     // plotted paths with counts, Krona text format
     )
 
     topic:
@@ -32,7 +33,8 @@ process SANKEY_PLOT {
         ${args} \\
         --input ${table} \\
         --output ${prefix}_sankey.html \\
-        --output-table ${prefix}_sankey.tsv
+        --output-table ${prefix}_sankey.tsv \\
+        --output-krona ${prefix}_counts.tsv
     """
 
     stub:
@@ -40,5 +42,6 @@ process SANKEY_PLOT {
     """
     echo stub > ${prefix}_sankey.html
     printf "source_level\\tsource\\ttarget_level\\ttarget\\ttarget_lineage\\tsequences\\n" > ${prefix}_sankey.tsv
+    printf "1\\tstub\\n" > ${prefix}_counts.tsv
     """
 }

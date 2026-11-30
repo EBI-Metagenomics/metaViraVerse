@@ -1,5 +1,5 @@
 name: build_final_gff
-description: Merge lifestyle (BACPHLIP), functional-annotation (HMMER) and AMR GFF tracks into one final annotated GFF per representative genome
+description: Merge lifestyle (BACPHLIP), CheckV quality, functional-annotation (HMMER) and AMR GFF tracks into one final annotated GFF per representative genome
 keywords:
   - gff
   - annotation
@@ -47,6 +47,11 @@ input:
         description: AMR annotation GFF track to merge in
         pattern: "*.gff"
         ontologies: []
+    - metadata:
+        type: file
+        description: Metadata TSV with sequence_id and checkv_quality columns (filtered metadata from choose_sequences)
+        pattern: "*.tsv*"
+        ontologies: []
 output:
   final_gff:
     - - meta_input:
@@ -54,8 +59,17 @@ output:
           description: Groovy Map containing sample information
       - "*final.gff*":
           type: file
-          description: Final annotated GFF (lifestyle + functional annotation + AMR), gzip-compressed
+          description: Final annotated GFF (lifestyle + CheckV quality + functional annotation + AMR), gzip-compressed
           pattern: "*_final.gff.gz"
+          ontologies: []
+  hq_gff:
+    - - meta_input:
+          type: map
+          description: Groovy Map containing sample information
+      - "*_high_quality.gff.gz":
+          type: file
+          description: Final annotated GFF restricted to sequences with CheckV quality Complete or High-quality, gzip-compressed
+          pattern: "*_high_quality.gff.gz"
           ontologies: []
   versions:
     - versions.yml:

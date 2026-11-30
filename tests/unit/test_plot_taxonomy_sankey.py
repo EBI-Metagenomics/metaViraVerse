@@ -349,5 +349,61 @@ class TestSankeyLinksTable(unittest.TestCase):
         self.assertEqual(lines[1], 'root\tAll sequences\trealm\tA\tA\t2')
 
 
+
+class TestKronaTable(unittest.TestCase):
+    """The table written with --output-krona holds the plotted (reduced) paths."""
+
+    def test_merges_paths_after_reduction(self):
+        data = [(1, ['A', 'x', 'p']), (2, ['A', 'x', 'q']), (1, ['B', 'y'])]
+        data = plot_taxonomy_sankey.truncate_to_stop_level(data, ['l1', 'l2', 'l3'], 'l2')
+        data = plot_taxonomy_sankey.apply_top_hits(data, 1)
+        rows = plot_taxonomy_sankey.krona_counts(data)
+        self.assertEqual(rows, [(3, ['A', 'x']), (1, [plot_taxonomy_sankey.OTHER_LABEL])])
+
+    def test_totals_match_sankey_root(self):
+        data = plot_taxonomy_sankey.apply_top_hits([(3, ['A', 'x']), (2, ['A', 'z']), (1, ['B', 'y'])], 1)
+        rows = plot_taxonomy_sankey.krona_counts(data)
+        nodes, links = plot_taxonomy_sankey.build_sankey_data(data)
+        root_total = sum(l['value'] for l in links if nodes[l['source']] == 'All sequences')
+        self.assertEqual(sum(c for c, _ in rows), root_total)
+        self.assertIn((2, ['A', plot_taxonomy_sankey.OTHER_LABEL]), rows)
+
+    def test_write_krona_table_roundtrip(self):
+        """The Krona table is read back by read_tsv_taxonomy as Krona format."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'x_counts.tsv')
+            plot_taxonomy_sankey.write_krona_table([(3, ['A', 'x']), (1, ['Other'])], out)
+            with open(out) as f:
+                self.assertEqual(f.read(), '3\tA\tx\n1\tOther\n')
+            self.assertEqual(plot_taxonomy_sankey.read_tsv_taxonomy(out), [(3, 'A;x'), (1, 'Other')])
+
+    def test_cli_writes_krona(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = os.path.join(tmp, 'in.tsv')
+            with open(inp, 'w') as f:
+                f.write('ID\tCluster_rep\tSource_lineage\n'
+                        'a\ta\td__Bacteria;p__Bacillota;c__Bacilli;o__X\n'
+                        'b\ta\td__Bacteria;p__Bacillota;c__Bacilli;o__Y\n'
+                        'c\tc\td__Bacteria;p__Bacillota;c__Clostridia;o__Z\n')
+            krona = os.path.join(tmp, 'k_counts.tsv')
+            argv = ['plot_taxonomy_sankey.py', '--input', inp, '--output', os.path.join(tmp, 'k_sankey.html'),
+                    '--taxonomy-column', 'Source_lineage', '--stop-level', 'class', '--top-hits', '20',
+                    '--reps-only', '--output-krona', krona,
+                    '--levels', 'domain', 'phylum', 'class', 'order']
+            try:
+                import plotly  # noqa: F401
+            except ImportError:
+                self.skipTest('plotly not installed')
+            old = sys.argv
+            sys.argv = argv
+            try:
+                plot_taxonomy_sankey.main()
+            finally:
+                sys.argv = old
+            with open(krona) as f:
+                lines = sorted(f.read().splitlines())
+        self.assertEqual(lines, ['1\td__Bacteria\tp__Bacillota\tc__Bacilli', '1\td__Bacteria\tp__Bacillota\tc__Clostridia'])
+
+
 if __name__ == '__main__':
     unittest.main()

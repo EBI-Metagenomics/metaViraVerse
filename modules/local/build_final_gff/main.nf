@@ -14,13 +14,15 @@ process BUILD_FINAL_GFF {
         input_gff: Path,
         bacphlip: Path,
         hmmfiles: List<Path>,    // hmmer tables, empty when --annotation_db is not set
-        additional_gff: Path?    // AMR GFF, null when all AMR tools are skipped
+        additional_gff: Path?,   // AMR GFF, null when all AMR tools are skipped
+        metadata: Path           // filtered metadata TSV (sequence_id, checkv_quality)
     )
 
     output:
     record(
         meta: meta,
-        final_gff: file("*final.gff.gz")
+        final_gff: file("${meta.id}_final.gff.gz"),
+        hq_gff: file("${meta.id}_high_quality.gff.gz")   // Complete/High-quality (CheckV) sequences only
     )
 
     topic:
@@ -37,11 +39,14 @@ process BUILD_FINAL_GFF {
         --bacphlip ${bacphlip} \\
         ${hmmer_arg} \\
         ${gff_arg} \\
+        --metadata ${metadata} \\
+        --hq-output ${meta.id}_high_quality.gff \\
         --compress-output
     """
 
     stub:
     """
-    echo stub > ${meta.id}_final.gff.gz
+    echo stub | gzip > ${meta.id}_final.gff.gz
+    echo stub | gzip > ${meta.id}_high_quality.gff.gz
     """
 }

@@ -22,6 +22,7 @@ include { COLLECT_METADATA                      } from '../modules/local/collect
 include { GENERATE_README                       } from '../modules/local/generate_readme'
 include { SANKEY_PLOT as SANKEY_PLASMIDS_REPS_HOST } from '../modules/local/sankey_plot/main'
 include { SANKEY_PLOT as SANKEY_VIRUSES_REPS_HOST  } from '../modules/local/sankey_plot/main'
+include { KRONA_KTIMPORTTEXT as KRONA_VIRUSES_REPS_HOST } from '../modules/nf-core/krona/ktimporttext'
 
 include { MULTIQC                               } from '../modules/nf-core/multiqc'
 /*
@@ -63,6 +64,11 @@ record ThirdPartySample {
     faa: Path
 }
 
+record KronaSourcePlot {
+    meta: Map
+    krona: Path
+}
+
 record CatalogueSummary {
     catalogue_json: Path            // statistics of the whole catalogue
     viral_meta: Map
@@ -73,6 +79,8 @@ record CatalogueSummary {
     viruses_source_sankey: Path?    // taxonomy of the source genomes
     plasmids_source_sankey: Path?
     viruses_source_sankey_table: Path?    // links the source Sankey plots are drawn from
+    viruses_source_counts: Path?          // reduced table the viruses source Sankey and Krona are drawn from
+    viruses_source_krona: Path?
     plasmids_source_sankey_table: Path?
     readme: Path?                   // README.md of the catalogue
 }
@@ -205,6 +213,11 @@ workflow METAVIRAVERSE {
         final_metadata.map { r -> record(meta: r.viral_meta, table: r.viruses_final_metadata) }
     )
 
+    // Krona of the same reduced table
+    def viruses_krona: Channel<KronaSourcePlot> = KRONA_VIRUSES_REPS_HOST (
+        viruses_sankey.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
+    ).html.map { meta, html -> record(meta: meta, krona: html) }
+
     // one record for the whole catalogue (each channel has a single item)
     catalogue_summary = final_metadata
         .combine(catalogue_stats)
@@ -219,7 +232,9 @@ workflow METAVIRAVERSE {
             )
         }
         .combine(viruses_sankey)
-        .map { r, v -> r + record(viruses_source_sankey: v.sankey_html, viruses_source_sankey_table: v.sankey_tsv) }
+        .map { r, v -> r + record(viruses_source_sankey: v.sankey_html, viruses_source_sankey_table: v.sankey_tsv, viruses_source_counts: v.krona_tsv) }
+        .combine(viruses_krona.map { k -> k.krona }.ifEmpty([]))
+        .map { r, k -> r + record(viruses_source_krona: k ?: null) }
         .combine(plasmids_sankey)
         .map { r, p -> r + record(plasmids_source_sankey: p.sankey_html, plasmids_source_sankey_table: p.sankey_tsv) }
 

@@ -276,6 +276,33 @@ def write_links_table(rows, output_file):
     print(f"Sankey table saved to: {output_file}")
 
 
+def krona_counts(taxonomy_list_with_counts):
+    """
+    Counts per unique taxonomy path, as plotted: the same (truncated / top-hits)
+    paths the Sankey plot is drawn from, with the "Other" marker as a plain label.
+
+    Args:
+        taxonomy_list_with_counts: List of (count, taxonomy_path) tuples, as passed to build_sankey_data
+
+    Returns:
+        List of (count, taxonomy_path) tuples, one per unique path, by decreasing count
+    """
+    counts = defaultdict(int)
+    for count, taxonomy_path in taxonomy_list_with_counts:
+        if taxonomy_path:
+            path = tuple(OTHER_LABEL if taxon == OTHER_KEY else taxon for taxon in taxonomy_path)
+            counts[path] += count
+    return sorted(((c, list(p)) for p, c in counts.items()), key=lambda item: (-item[0], item[1]))
+
+
+def write_krona_table(rows, output_file):
+    """Write Krona text input (count<TAB>rank1<TAB>rank2<TAB>..., no header), readable by ktImportText."""
+    with open(output_file, "w") as f:
+        for count, path in rows:
+            f.write("\t".join([str(count)] + path) + "\n")
+    print(f"Krona table saved to: {output_file}")
+
+
 def create_sankey_plotly(nodes, links, output_file, title="Viral Taxonomy Sankey Diagram"):
     """
     Create Sankey diagram using plotly.
@@ -501,6 +528,14 @@ TSV/CSV Format Support (--input-format tsv or csv):
     )
 
     parser.add_argument(
+        '--output-krona',
+        type=Path,
+        default=None,
+        help='Also write the plotted taxonomy paths (after --stop-level / --top-hits) with their counts '
+             'in Krona text format (count<TAB>rank1<TAB>rank2...), to draw a Krona plot of the same data'
+    )
+
+    parser.add_argument(
         '--input-format',
         choices=['tsv', 'csv', 'gff'],
         default='tsv',
@@ -637,6 +672,9 @@ TSV/CSV Format Support (--input-format tsv or csv):
 
     if args.output_table is not None:
         write_links_table(sankey_links_table(taxonomy_paths_with_counts, args.levels), args.output_table)
+
+    if args.output_krona is not None:
+        write_krona_table(krona_counts(taxonomy_paths_with_counts), args.output_krona)
 
     print("Done!")
 
