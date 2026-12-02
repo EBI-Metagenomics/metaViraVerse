@@ -21,8 +21,11 @@ include { COLLECT_CATALOGUE_STATS               } from '../modules/local/collect
 include { COLLECT_METADATA                      } from '../modules/local/collect_metadata'
 include { GENERATE_README                       } from '../modules/local/generate_readme'
 include { SANKEY_PLOT as SANKEY_PLASMIDS_REPS_HOST } from '../modules/local/sankey_plot/main'
+include { SANKEY_PLOT as SANKEY_PLASMIDS_REPS_HOST_REDUCED } from '../modules/local/sankey_plot/main'
+include { KRONA_KTIMPORTTEXT as KRONA_PLASMIDS_REPS_HOST_REDUCED } from '../modules/nf-core/krona/ktimporttext'
 include { SANKEY_PLOT as SANKEY_VIRUSES_REPS_HOST  } from '../modules/local/sankey_plot/main'
-include { KRONA_KTIMPORTTEXT as KRONA_VIRUSES_REPS_HOST } from '../modules/nf-core/krona/ktimporttext'
+include { SANKEY_PLOT as SANKEY_VIRUSES_REPS_HOST_REDUCED } from '../modules/local/sankey_plot/main'
+include { KRONA_KTIMPORTTEXT as KRONA_VIRUSES_REPS_HOST_REDUCED } from '../modules/nf-core/krona/ktimporttext'
 
 include { MULTIQC                               } from '../modules/nf-core/multiqc'
 /*
@@ -79,9 +82,15 @@ record CatalogueSummary {
     viruses_source_sankey: Path?    // taxonomy of the source genomes
     plasmids_source_sankey: Path?
     viruses_source_sankey_table: Path?    // links the source Sankey plots are drawn from
-    viruses_source_counts: Path?          // reduced table the viruses source Sankey and Krona are drawn from
-    viruses_source_krona: Path?
+    viruses_source_reduced_sankey: Path?        // reduced (class level, top 20 taxa per level), for the website
+    viruses_source_reduced_sankey_table: Path?
+    viruses_source_reduced_counts: Path?        // reduced table the reduced Sankey and Krona are drawn from
+    viruses_source_reduced_krona: Path?
     plasmids_source_sankey_table: Path?
+    plasmids_source_reduced_sankey: Path?       // reduced (top 20 taxa per level), for the website
+    plasmids_source_reduced_sankey_table: Path?
+    plasmids_source_reduced_counts: Path?       // reduced table the reduced Sankey and Krona are drawn from
+    plasmids_source_reduced_krona: Path?
     readme: Path?                   // README.md of the catalogue
 }
 
@@ -207,15 +216,24 @@ workflow METAVIRAVERSE {
     plasmids_sankey = SANKEY_PLASMIDS_REPS_HOST (
         final_metadata.map { r -> record(meta: r.plasmid_meta, table: r.plasmids_final_metadata) }
     )
+    // reduced (top 20 taxa per level) for the website, with a Krona of the same table
+    plasmids_sankey_reduced = SANKEY_PLASMIDS_REPS_HOST_REDUCED (
+        final_metadata.map { r -> record(meta: r.plasmid_meta, table: r.plasmids_final_metadata) }
+    )
+    def plasmids_krona_reduced: Channel<KronaSourcePlot> = KRONA_PLASMIDS_REPS_HOST_REDUCED (
+        plasmids_sankey_reduced.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
+    ).html.map { meta, html -> record(meta: meta, krona: html) }
 
     // Sankey of the source genomes' taxonomy, cluster representatives only
     viruses_sankey = SANKEY_VIRUSES_REPS_HOST (
         final_metadata.map { r -> record(meta: r.viral_meta, table: r.viruses_final_metadata) }
     )
-
-    // Krona of the same reduced table
-    def viruses_krona: Channel<KronaSourcePlot> = KRONA_VIRUSES_REPS_HOST (
-        viruses_sankey.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
+    // reduced (class level, top 20 taxa per level) for the website, with a Krona of the same table
+    viruses_sankey_reduced = SANKEY_VIRUSES_REPS_HOST_REDUCED (
+        final_metadata.map { r -> record(meta: r.viral_meta, table: r.viruses_final_metadata) }
+    )
+    def viruses_krona_reduced: Channel<KronaSourcePlot> = KRONA_VIRUSES_REPS_HOST_REDUCED (
+        viruses_sankey_reduced.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
     ).html.map { meta, html -> record(meta: meta, krona: html) }
 
     // one record for the whole catalogue (each channel has a single item)
@@ -232,11 +250,17 @@ workflow METAVIRAVERSE {
             )
         }
         .combine(viruses_sankey)
-        .map { r, v -> r + record(viruses_source_sankey: v.sankey_html, viruses_source_sankey_table: v.sankey_tsv, viruses_source_counts: v.krona_tsv) }
-        .combine(viruses_krona.map { k -> k.krona }.ifEmpty([]))
-        .map { r, k -> r + record(viruses_source_krona: k ?: null) }
+        .map { r, v -> r + record(viruses_source_sankey: v.sankey_html, viruses_source_sankey_table: v.sankey_tsv) }
+        .combine(viruses_sankey_reduced)
+        .map { r, v -> r + record(viruses_source_reduced_sankey: v.sankey_html, viruses_source_reduced_sankey_table: v.sankey_tsv, viruses_source_reduced_counts: v.krona_tsv) }
+        .combine(viruses_krona_reduced.map { k -> k.krona }.ifEmpty([]))
+        .map { r, k -> r + record(viruses_source_reduced_krona: k ?: null) }
         .combine(plasmids_sankey)
         .map { r, p -> r + record(plasmids_source_sankey: p.sankey_html, plasmids_source_sankey_table: p.sankey_tsv) }
+        .combine(plasmids_sankey_reduced)
+        .map { r, p -> r + record(plasmids_source_reduced_sankey: p.sankey_html, plasmids_source_reduced_sankey_table: p.sankey_tsv, plasmids_source_reduced_counts: p.krona_tsv) }
+        .combine(plasmids_krona_reduced.map { k -> k.krona }.ifEmpty([]))
+        .map { r, k -> r + record(plasmids_source_reduced_krona: k ?: null) }
 
     //
     // Collate and save software versions

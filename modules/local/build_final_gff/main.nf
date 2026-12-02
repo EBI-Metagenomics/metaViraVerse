@@ -15,14 +15,17 @@ process BUILD_FINAL_GFF {
         bacphlip: Path,
         hmmfiles: List<Path>,    // hmmer tables, empty when --annotation_db is not set
         additional_gff: Path?,   // AMR GFF, null when all AMR tools are skipped
-        metadata: Path           // filtered metadata TSV (sequence_id, checkv_quality)
+        metadata: Path,          // filtered metadata TSV (sequence_id, checkv_quality)
+        function_names: List<Path>   // HMMER summaries naming the database identifiers, empty without --annotation_db
     )
 
     output:
     record(
         meta: meta,
         final_gff: file("${meta.id}_final.gff.gz"),
-        hq_gff: file("${meta.id}_high_quality.gff.gz")   // Complete/High-quality (CheckV) sequences only
+        hq_gff: file("${meta.id}_high_quality.gff.gz"),  // Complete/High-quality (CheckV) sequences only
+        stats: file("${meta.id}_reps_annotation_stats.tsv"),                // proteins annotated per database
+        hq_stats: file("${meta.id}_reps_high_quality_annotation_stats.tsv")
     )
 
     topic:
@@ -32,6 +35,7 @@ process BUILD_FINAL_GFF {
     // hmmer tables and AMR GFF are optional upstream (empty when the step was skipped)
     def hmmer_arg = hmmfiles       ? "--hmmer ${hmmfiles.join(' ')}" : ""
     def gff_arg   = additional_gff ? "--gff ${additional_gff}"       : ""
+    def names_arg = function_names ? "--function-names ${function_names.join(' ')}" : ""
     """
     build_final_gff.py \\
         --input ${input_gff} \\
@@ -41,6 +45,9 @@ process BUILD_FINAL_GFF {
         ${gff_arg} \\
         --metadata ${metadata} \\
         --hq-output ${meta.id}_high_quality.gff \\
+        --stats ${meta.id}_reps_annotation_stats.tsv \\
+        --hq-stats ${meta.id}_reps_high_quality_annotation_stats.tsv \\
+        ${names_arg} \\
         --compress-output
     """
 
@@ -48,5 +55,7 @@ process BUILD_FINAL_GFF {
     """
     echo stub | gzip > ${meta.id}_final.gff.gz
     echo stub | gzip > ${meta.id}_high_quality.gff.gz
+    printf "database\\tpercentage_annotated\\ttop_20_functions\\ttotal_proteins\\tannotated_proteins\\n" > ${meta.id}_reps_annotation_stats.tsv
+    printf "database\\tpercentage_annotated\\ttop_20_functions\\ttotal_proteins\\tannotated_proteins\\n" > ${meta.id}_reps_high_quality_annotation_stats.tsv
     """
 }

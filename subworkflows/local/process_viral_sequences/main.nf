@@ -107,6 +107,8 @@ record ViralCatalogue {
     final_gff: Path            // reps GFF with lifestyle, CheckV quality, HMMER and AMR annotations
     hq_gff_gz: Path            // final GFF of Complete/High-quality (CheckV) reps only, sorted and bgzipped
     hq_gff_tbi: Path
+    annotation_stats: Path     // proteins annotated per database, all reps
+    hq_annotation_stats: Path  // the same for Complete/High-quality reps
     index: IndexedReps         // bgzipped and indexed reps FNA/FAA/GFF and lifestyle table
     taxonomy: TaxonomyResult
     hosts: HostResult
@@ -249,7 +251,8 @@ workflow PROCESS_VIRAL_SEQUENCES {
                     bacphlip: r.bacphlip,
                     hmmfiles: r.hmmer_tables ?: [],   // null when --annotation_db is not set
                     additional_gff: r.amr_gff,        // null when all AMR tools are skipped
-                    metadata: metadata
+                    metadata: metadata,
+                    function_names: r.hmmer_summaries ?: []   // null when --annotation_db is not set
                 )
             }
     )
@@ -281,7 +284,8 @@ workflow PROCESS_VIRAL_SEQUENCES {
             record(
                 meta: r.meta, clusters_tsv: r.clusters_tsv, ani_tsv: r.ani_tsv, ani_clusters_tsv: r.ani_clusters_tsv,
                 vjdb_clusters_csv: r.vjdb_clusters_csv, reps_list: r.reps_list, fna_gz: r.fna_gz, faa_gz: r.faa_gz, reps_gff: r.reps_gff,
-                final_gff: r.final_gff, hq_gff_gz: r.hq_gff_gz, hq_gff_tbi: r.hq_gff_tbi, index: r.index,
+                final_gff: r.final_gff, hq_gff_gz: r.hq_gff_gz, hq_gff_tbi: r.hq_gff_tbi,
+                annotation_stats: r.stats, hq_annotation_stats: r.hq_stats, index: r.index,
                 taxonomy: r.taxonomy, hosts: r.hosts, proteins: r.proteins
             )
         }

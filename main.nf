@@ -359,6 +359,9 @@ output {
             r.final_gff >> "${r.meta.id}/cluster_representatives/viruses_reps_annotated.gff.gz"
             r.hq_gff_gz >> "${r.meta.id}/cluster_representatives/"
             r.hq_gff_tbi >> "${r.meta.id}/cluster_representatives/"
+            // proteins annotated per database (all and high-quality reps), for the website
+            r.annotation_stats >> "${r.meta.id}/cluster_representatives/functional_annotation/website/"
+            r.hq_annotation_stats >> "${r.meta.id}/cluster_representatives/functional_annotation/website/"
             r.index.fna_gz >> "${r.meta.id}/cluster_representatives/"
             r.index.fna_fai >> "${r.meta.id}/cluster_representatives/"
             r.index.fna_gzi >> "${r.meta.id}/cluster_representatives/"
@@ -515,13 +518,20 @@ output {
             r.viruses_metadata >> "viruses/"
             r.viruses_cluster_stats >> "viruses/"
             r.plasmids_metadata >> "plasmids/"
-            // taxonomy of the viruses' source genomes, reduced, for the website
-            r.viruses_source_sankey >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
-            r.viruses_source_sankey_table >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
-            r.viruses_source_counts >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
-            r.viruses_source_krona >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
-            r.plasmids_source_sankey >> "${r.plasmid_meta.id}/cluster_representatives/"
-            r.plasmids_source_sankey_table >> "${r.plasmid_meta.id}/cluster_representatives/"
+            // taxonomy of the viruses' source genomes: full, and reduced for the website
+            r.viruses_source_sankey >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.viruses_source_sankey_table >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.viruses_source_reduced_sankey >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.viruses_source_reduced_sankey_table >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.viruses_source_reduced_counts >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.viruses_source_reduced_krona >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            // taxonomy of the plasmids' source genomes: full, and reduced for the website
+            r.plasmids_source_sankey >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.plasmids_source_sankey_table >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.plasmids_source_reduced_sankey >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.plasmids_source_reduced_sankey_table >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.plasmids_source_reduced_counts >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.plasmids_source_reduced_krona >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
             r.readme >> "README.md"
         }
     }
