@@ -16,6 +16,8 @@ include { EXTRACT_CLUSTER_FILES                        } from '../extract_cluste
 include { CLUSTERING                                   } from '../clustering/main'
 include { HOST_DETECTION ; HostResult                  } from '../host_detection_subwf/main'
 include { INDEX_RESULTS ; IndexedReps                  } from '../index_results/main'
+include { SORT_GFF as SORT_HQ_GFF                      } from '../../../modules/local/sort_gff'
+include { TABIX_BGZIPTABIX as INDEX_COMPRESS_HQ_GFF    } from '../../../modules/nf-core/tabix/bgziptabix'
 include { PROTEINS_PROCESSING ; ProteinsResult         } from '../proteins_subwf/main'
 include { TAXONOMY_ASSIGNMENT ; TaxonomyResult         } from '../taxonomy_subwf/main'
 
@@ -81,6 +83,12 @@ record ViralClusters {
     vjdb_clusters_csv: Path?   // vjdb-clustering only
 }
 
+record HighQualityGff {
+    meta: Map
+    hq_gff_gz: Path
+    hq_gff_tbi: Path
+}
+
 record LifestyleTable {
     meta: Map
     bacphlip: Path
@@ -96,7 +104,11 @@ record ViralCatalogue {
     fna_gz: Path               // representative sequences, compressed
     faa_gz: Path               // representative proteins, compressed
     reps_gff: Path
-    final_gff: Path            // reps GFF with lifestyle, HMMER and AMR annotations
+    final_gff: Path            // reps GFF with lifestyle, CheckV quality, HMMER and AMR annotations
+    hq_gff_gz: Path            // final GFF of Complete/High-quality (CheckV) reps only, sorted and bgzipped
+    hq_gff_tbi: Path
+    annotation_stats: Path     // proteins annotated per database, all reps
+    hq_annotation_stats: Path  // the same for Complete/High-quality reps
     index: IndexedReps         // bgzipped and indexed reps FNA/FAA/GFF and lifestyle table
     taxonomy: TaxonomyResult
     hosts: HostResult
@@ -231,16 +243,25 @@ workflow PROCESS_VIRAL_SEQUENCES {
     final_gff = BUILD_FINAL_GFF (
         reps.join(bacphlip_table, by: 'meta')
             .join(proteins, by: 'meta')
-            .map { r ->
+            .combine(combined_metadata)
+            .map { r, metadata ->
                 record(
                     meta: r.meta,
                     input_gff: r.reps_gff,
                     bacphlip: r.bacphlip,
                     hmmfiles: r.hmmer_tables ?: [],   // null when --annotation_db is not set
-                    additional_gff: r.amr_gff         // null when all AMR tools are skipped
+                    additional_gff: r.amr_gff,        // null when all AMR tools are skipped
+                    metadata: metadata,
+                    function_names: r.hmmer_summaries ?: []   // null when --annotation_db is not set
                 )
             }
     )
+
+    // high-quality GFF: sort, bgzip and tabix-index
+    def hq_gff: Channel<HighQualityGff> = INDEX_COMPRESS_HQ_GFF (
+        SORT_HQ_GFF(final_gff.map { r -> record(meta: r.meta, gff: r.hq_gff) })
+            .map { r -> tuple(r.meta, r.sorted_gff) }
+    ).gz_index.map { meta, gz, idx -> record(meta: meta, hq_gff_gz: gz, hq_gff_tbi: idx) }
 
     //
     // ----------- post-processing (indexing) for website -----------
@@ -254,6 +275,7 @@ workflow PROCESS_VIRAL_SEQUENCES {
     catalogue = clusters
         .join(reps, by: 'meta')
         .join(final_gff, by: 'meta')
+        .join(hq_gff, by: 'meta')
         .join(indexed.map { r -> record(meta: r.meta, index: r) }, by: 'meta')
         .join(taxonomy.map { r -> record(meta: r.meta, taxonomy: r) }, by: 'meta')
         .join(hosts.map { r -> record(meta: r.meta, hosts: r) }, by: 'meta')
@@ -262,7 +284,8 @@ workflow PROCESS_VIRAL_SEQUENCES {
             record(
                 meta: r.meta, clusters_tsv: r.clusters_tsv, ani_tsv: r.ani_tsv, ani_clusters_tsv: r.ani_clusters_tsv,
                 vjdb_clusters_csv: r.vjdb_clusters_csv, reps_list: r.reps_list, fna_gz: r.fna_gz, faa_gz: r.faa_gz, reps_gff: r.reps_gff,
-                final_gff: r.final_gff, index: r.index,
+                final_gff: r.final_gff, hq_gff_gz: r.hq_gff_gz, hq_gff_tbi: r.hq_gff_tbi,
+                annotation_stats: r.stats, hq_annotation_stats: r.hq_stats, index: r.index,
                 taxonomy: r.taxonomy, hosts: r.hosts, proteins: r.proteins
             )
         }

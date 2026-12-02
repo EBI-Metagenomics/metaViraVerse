@@ -22,6 +22,9 @@ include { SANKEY_PLOT as SANKEY_IPHOP_GENUS_HOST_REDUCED   } from '../../../modu
 include { SANKEY_PLOT as SANKEY_IPHOP_GENOME_HOST_REDUCED  } from '../../../modules/local/sankey_plot/main'
 include { SANKEY_PLOT as SANKEY_SPACEPHARER_HOST           } from '../../../modules/local/sankey_plot/main'
 include { SANKEY_PLOT as SANKEY_SPACEPHARER_HOST_REDUCED   } from '../../../modules/local/sankey_plot/main'
+include { KRONA_KTIMPORTTEXT as KRONA_IPHOP_GENUS_HOST_REDUCED  } from '../../../modules/nf-core/krona/ktimporttext'
+include { KRONA_KTIMPORTTEXT as KRONA_IPHOP_GENOME_HOST_REDUCED } from '../../../modules/nf-core/krona/ktimporttext'
+include { KRONA_KTIMPORTTEXT as KRONA_SPACEPHARER_HOST_REDUCED  } from '../../../modules/nf-core/krona/ktimporttext'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -49,6 +52,10 @@ record IphopGenome {
     iphop_genome: Path
     iphop_genome_sankey: Path?
     iphop_genome_reduced_sankey: Path?
+    iphop_genome_sankey_table: Path?
+    iphop_genome_reduced_sankey_table: Path?
+    iphop_genome_reduced_counts: Path?        // reduced table the website Sankey and Krona plots are drawn from
+    iphop_genome_reduced_krona: Path?
 }
 
 record IphopGenus {
@@ -56,6 +63,10 @@ record IphopGenus {
     iphop_genus: Path
     iphop_genus_sankey: Path?
     iphop_genus_reduced_sankey: Path?
+    iphop_genus_sankey_table: Path?
+    iphop_genus_reduced_sankey_table: Path?
+    iphop_genus_reduced_counts: Path?        // reduced table the website Sankey and Krona plots are drawn from
+    iphop_genus_reduced_krona: Path?
 }
 
 record SpacepharerHost {
@@ -65,6 +76,10 @@ record SpacepharerHost {
     spacepharer_lineage_json: Path
     spacepharer_sankey: Path?
     spacepharer_reduced_sankey: Path?
+    spacepharer_sankey_table: Path?
+    spacepharer_reduced_sankey_table: Path?
+    spacepharer_reduced_counts: Path?        // reduced table the website Sankey and Krona plots are drawn from
+    spacepharer_reduced_krona: Path?
 }
 
 // iPHoP fields are null when iPHoP is skipped, SpacePHARER fields without --predict_host_from_custom_spacers
@@ -73,14 +88,31 @@ record HostResult {
     iphop_genome: Path?
     iphop_genome_sankey: Path?
     iphop_genome_reduced_sankey: Path?
+    iphop_genome_sankey_table: Path?
+    iphop_genome_reduced_sankey_table: Path?
     iphop_genus: Path?
     iphop_genus_sankey: Path?
     iphop_genus_reduced_sankey: Path?
+    iphop_genus_sankey_table: Path?
+    iphop_genus_reduced_sankey_table: Path?
     spacepharer: Path?                  // host chosen per virus
     spacepharer_predictions: Path?
     spacepharer_lineage_json: Path?
     spacepharer_sankey: Path?
     spacepharer_reduced_sankey: Path?
+    spacepharer_sankey_table: Path?
+    spacepharer_reduced_sankey_table: Path?
+    iphop_genome_reduced_counts: Path?  // reduced tables the website Sankey and Krona plots are drawn from
+    iphop_genome_reduced_krona: Path?
+    iphop_genus_reduced_counts: Path?
+    iphop_genus_reduced_krona: Path?
+    spacepharer_reduced_counts: Path?
+    spacepharer_reduced_krona: Path?
+}
+
+record KronaPlot {
+    meta: Map
+    krona: Path
 }
 
 workflow HOST_DETECTION {
@@ -131,6 +163,13 @@ workflow HOST_DETECTION {
         genome_reduced = SANKEY_IPHOP_GENOME_HOST_REDUCED (
             iphop_genome.file_out.map { meta, table -> record(meta: meta, table: table) }
         )
+        // Krona of the same reduced tables, for website
+        def genus_reduced_krona: Channel<KronaPlot> = KRONA_IPHOP_GENUS_HOST_REDUCED (
+            genus_reduced.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
+        ).html.map { meta, html -> record(meta: meta, krona: html) }
+        def genome_reduced_krona: Channel<KronaPlot> = KRONA_IPHOP_GENOME_HOST_REDUCED (
+            genome_reduced.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
+        ).html.map { meta, html -> record(meta: meta, krona: html) }
         // Plot Sankey for hosts
         genus_sankey = SANKEY_IPHOP_GENUS_HOST (
             iphop_genus.file_out.map { meta, table -> record(meta: meta, table: table) }
@@ -141,11 +180,13 @@ workflow HOST_DETECTION {
 
         // the tables carry a renamed meta (<id>_genome / <id>_genus): join on it, then attach the input's meta
         def genome_files = iphop_genome.file_out.map { meta, table -> record(meta: meta, iphop_genome: table) }
-            .join(genome_sankey.map { r -> record(meta: r.meta, iphop_genome_sankey: r.sankey_html) }, by: 'meta')
-            .join(genome_reduced.map { r -> record(meta: r.meta, iphop_genome_reduced_sankey: r.sankey_html) }, by: 'meta')
+            .join(genome_sankey.map { r -> record(meta: r.meta, iphop_genome_sankey: r.sankey_html, iphop_genome_sankey_table: r.sankey_tsv) }, by: 'meta')
+            .join(genome_reduced.map { r -> record(meta: r.meta, iphop_genome_reduced_sankey: r.sankey_html, iphop_genome_reduced_sankey_table: r.sankey_tsv, iphop_genome_reduced_counts: r.krona_tsv) }, by: 'meta')
+            .join(genome_reduced_krona.map { r -> record(meta: r.meta, iphop_genome_reduced_krona: r.krona) }, by: 'meta', remainder: true)
         def genus_files = iphop_genus.file_out.map { meta, table -> record(meta: meta, iphop_genus: table) }
-            .join(genus_sankey.map { r -> record(meta: r.meta, iphop_genus_sankey: r.sankey_html) }, by: 'meta')
-            .join(genus_reduced.map { r -> record(meta: r.meta, iphop_genus_reduced_sankey: r.sankey_html) }, by: 'meta')
+            .join(genus_sankey.map { r -> record(meta: r.meta, iphop_genus_sankey: r.sankey_html, iphop_genus_sankey_table: r.sankey_tsv) }, by: 'meta')
+            .join(genus_reduced.map { r -> record(meta: r.meta, iphop_genus_reduced_sankey: r.sankey_html, iphop_genus_reduced_sankey_table: r.sankey_tsv, iphop_genus_reduced_counts: r.krona_tsv) }, by: 'meta')
+            .join(genus_reduced_krona.map { r -> record(meta: r.meta, iphop_genus_reduced_krona: r.krona) }, by: 'meta', remainder: true)
 
         iphop_host_genome = fna
             .combine(genome_files)
@@ -154,7 +195,11 @@ workflow HOST_DETECTION {
                     meta: r.meta,
                     iphop_genome: host.iphop_genome,
                     iphop_genome_sankey: host.iphop_genome_sankey,
-                    iphop_genome_reduced_sankey: host.iphop_genome_reduced_sankey
+                    iphop_genome_reduced_sankey: host.iphop_genome_reduced_sankey,
+                    iphop_genome_sankey_table: host.iphop_genome_sankey_table,
+                    iphop_genome_reduced_sankey_table: host.iphop_genome_reduced_sankey_table,
+                    iphop_genome_reduced_counts: host.iphop_genome_reduced_counts,
+                    iphop_genome_reduced_krona: host.iphop_genome_reduced_krona
                 )
             }
         iphop_host_genus = fna
@@ -164,7 +209,11 @@ workflow HOST_DETECTION {
                     meta: r.meta,
                     iphop_genus: host.iphop_genus,
                     iphop_genus_sankey: host.iphop_genus_sankey,
-                    iphop_genus_reduced_sankey: host.iphop_genus_reduced_sankey
+                    iphop_genus_reduced_sankey: host.iphop_genus_reduced_sankey,
+                    iphop_genus_sankey_table: host.iphop_genus_sankey_table,
+                    iphop_genus_reduced_sankey_table: host.iphop_genus_reduced_sankey_table,
+                    iphop_genus_reduced_counts: host.iphop_genus_reduced_counts,
+                    iphop_genus_reduced_krona: host.iphop_genus_reduced_krona
                 )
             }
     }
@@ -214,11 +263,16 @@ workflow HOST_DETECTION {
             host_info.map { r -> record(meta: r.meta, table: r.tsv) }
         )
 
+        def spacepharer_reduced_krona: Channel<KronaPlot> = KRONA_SPACEPHARER_HOST_REDUCED (
+            spacepharer_reduced.filter { r -> r.krona_tsv }.map { r -> tuple(r.meta, r.krona_tsv) }
+        ).html.map { meta, html -> record(meta: meta, krona: html) }
+
         // predictions carry the spacers' meta: join on it, then attach the input's meta
         def spacepharer_files = host_info
             .join(predictions, by: 'meta')
-            .join(spacepharer_sankey.map { r -> record(meta: r.meta, spacepharer_sankey: r.sankey_html) }, by: 'meta')
-            .join(spacepharer_reduced.map { r -> record(meta: r.meta, spacepharer_reduced_sankey: r.sankey_html) }, by: 'meta')
+            .join(spacepharer_sankey.map { r -> record(meta: r.meta, spacepharer_sankey: r.sankey_html, spacepharer_sankey_table: r.sankey_tsv) }, by: 'meta')
+            .join(spacepharer_reduced.map { r -> record(meta: r.meta, spacepharer_reduced_sankey: r.sankey_html, spacepharer_reduced_sankey_table: r.sankey_tsv, spacepharer_reduced_counts: r.krona_tsv) }, by: 'meta')
+            .join(spacepharer_reduced_krona.map { r -> record(meta: r.meta, spacepharer_reduced_krona: r.krona) }, by: 'meta', remainder: true)
 
         spacepharer_host = fna
             .combine(spacepharer_files)
@@ -229,7 +283,11 @@ workflow HOST_DETECTION {
                     spacepharer_predictions: host.predictions,
                     spacepharer_lineage_json: host.lineage_comparison_json,
                     spacepharer_sankey: host.spacepharer_sankey,
-                    spacepharer_reduced_sankey: host.spacepharer_reduced_sankey
+                    spacepharer_reduced_sankey: host.spacepharer_reduced_sankey,
+                    spacepharer_sankey_table: host.spacepharer_sankey_table,
+                    spacepharer_reduced_sankey_table: host.spacepharer_reduced_sankey_table,
+                    spacepharer_reduced_counts: host.spacepharer_reduced_counts,
+                    spacepharer_reduced_krona: host.spacepharer_reduced_krona
                 )
             }
     }
@@ -247,7 +305,13 @@ workflow HOST_DETECTION {
                 iphop_genus: r.iphop_genus, iphop_genus_sankey: r.iphop_genus_sankey, iphop_genus_reduced_sankey: r.iphop_genus_reduced_sankey,
                 spacepharer: r.spacepharer, spacepharer_predictions: r.spacepharer_predictions,
                 spacepharer_lineage_json: r.spacepharer_lineage_json,
-                spacepharer_sankey: r.spacepharer_sankey, spacepharer_reduced_sankey: r.spacepharer_reduced_sankey
+                spacepharer_sankey: r.spacepharer_sankey, spacepharer_reduced_sankey: r.spacepharer_reduced_sankey,
+                iphop_genome_sankey_table: r.iphop_genome_sankey_table, iphop_genome_reduced_sankey_table: r.iphop_genome_reduced_sankey_table,
+                iphop_genus_sankey_table: r.iphop_genus_sankey_table, iphop_genus_reduced_sankey_table: r.iphop_genus_reduced_sankey_table,
+                spacepharer_sankey_table: r.spacepharer_sankey_table, spacepharer_reduced_sankey_table: r.spacepharer_reduced_sankey_table,
+                iphop_genome_reduced_counts: r.iphop_genome_reduced_counts, iphop_genome_reduced_krona: r.iphop_genome_reduced_krona,
+                iphop_genus_reduced_counts: r.iphop_genus_reduced_counts, iphop_genus_reduced_krona: r.iphop_genus_reduced_krona,
+                spacepharer_reduced_counts: r.spacepharer_reduced_counts, spacepharer_reduced_krona: r.spacepharer_reduced_krona
             )
         }
 

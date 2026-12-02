@@ -18,8 +18,13 @@ process SORT_GFF {
     )
 
     script:
+    // input may be plain or gzip-compressed
+    def name = gff.name.replaceAll(/\.gz$/, '').replaceAll(/\.gff3?$/, '')
     """
-    sort -k1,1V -k4,4n ${gff} > ${gff.baseName}.sorted.gff
+    # keep comment/directive lines (e.g. ##gff-version) on top, sort the records
+    gzip -cdf ${gff} > input.gff
+    { grep '^#' input.gff || true; grep -v '^#' input.gff | sort -k1,1V -k4,4n || true; } > ${name}.sorted.gff
+    rm input.gff
     """
 
     stub:

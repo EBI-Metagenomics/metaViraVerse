@@ -199,6 +199,56 @@ class TestReadTsvTaxonomy(unittest.TestCase):
         finally:
             os.unlink(tsv_file)
 
+    def test_read_reps_only(self):
+        """Only rows whose ID equals Cluster_rep are kept with reps_only"""
+        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.tsv') as f:
+            f.write("ID\tCluster_rep\tSource_lineage\n")
+            f.write("s1\ts1\tBacteria;Bacillota\n")
+            f.write("s2\ts1\tBacteria;Bacillota\n")
+            f.write("s3\ts3\tBacteria;Pseudomonadota\n")
+            tsv_file = f.name
+
+        try:
+            all_rows = plot_taxonomy_sankey.read_tsv_taxonomy(tsv_file, 'Source_lineage')
+            self.assertEqual(len(all_rows), 3)
+            reps = plot_taxonomy_sankey.read_tsv_taxonomy(tsv_file, 'Source_lineage', reps_only=True)
+            self.assertEqual([t for _, t in reps], ['Bacteria;Bacillota', 'Bacteria;Pseudomonadota'])
+        finally:
+            os.unlink(tsv_file)
+
+    def test_read_reps_only_missing_column(self):
+        """reps_only fails when the representative column is absent"""
+        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.tsv') as f:
+            f.write("ID\tSource_lineage\n")
+            f.write("s1\tBacteria\n")
+            tsv_file = f.name
+
+        try:
+            with self.assertRaises(SystemExit):
+                plot_taxonomy_sankey.read_tsv_taxonomy(tsv_file, 'Source_lineage', reps_only=True)
+        finally:
+            os.unlink(tsv_file)
+
+    def test_read_ignores_taxid_lineages(self):
+        """Lineages written as taxids (untranslated CAT_pack lineages) are ignored"""
+        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.tsv') as f:
+            f.write("ID\tSource_lineage\n")
+            f.write("s1\tBacteria;Bacillota\n")
+            f.write("s2\t1;131567;2;1224*\n")
+            f.write("s3\t2157\n")
+            tsv_file = f.name
+
+        try:
+            result = plot_taxonomy_sankey.read_tsv_taxonomy(tsv_file, 'Source_lineage')
+            self.assertEqual(result, [(1, 'Bacteria;Bacillota')])
+        finally:
+            os.unlink(tsv_file)
+
+    def test_is_taxid_lineage(self):
+        self.assertTrue(plot_taxonomy_sankey.is_taxid_lineage("1;131567;2;1224*"))
+        self.assertFalse(plot_taxonomy_sankey.is_taxid_lineage("Bacteria;1224"))
+        self.assertFalse(plot_taxonomy_sankey.is_taxid_lineage(""))
+
     def test_read_krona_format_with_empty_taxonomy(self):
         """Test reading Krona format with empty taxonomy"""
         with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.tsv') as f:
@@ -259,6 +309,100 @@ class TestReadGffTaxonomy(unittest.TestCase):
             self.assertEqual(len(result), 1)
         finally:
             os.unlink(gff_file)
+
+
+class TestSankeyLinksTable(unittest.TestCase):
+    """The table written with --output-table has the same links and counts as the plot."""
+
+    LEVELS = ['realm', 'kingdom', 'phylum']
+
+    def test_links_match_plot(self):
+        data = [(3, ['Duplodnaviria', 'Heunggongvirae']), (2, ['Duplodnaviria', 'Other_k']), (1, ['Riboviria'])]
+        rows = plot_taxonomy_sankey.sankey_links_table(data, self.LEVELS)
+        nodes, links = plot_taxonomy_sankey.build_sankey_data(data)
+        self.assertEqual(sorted(r['sequences'] for r in rows), sorted(l['value'] for l in links))
+        self.assertEqual(rows[0], {
+            'source_level': 'root', 'source': 'All sequences', 'target_level': 'realm',
+            'target': 'Duplodnaviria', 'target_lineage': 'Duplodnaviria', 'sequences': 5,
+        })
+        kingdom = [r for r in rows if r['target_level'] == 'kingdom']
+        self.assertEqual([r['target'] for r in kingdom], ['Heunggongvirae', 'Other_k'])
+        self.assertEqual(kingdom[0]['target_lineage'], 'Duplodnaviria;Heunggongvirae')
+        self.assertEqual(kingdom[0]['source'], 'Duplodnaviria')
+
+    def test_other_node(self):
+        data = plot_taxonomy_sankey.apply_top_hits([(3, ['A', 'x']), (1, ['B', 'y'])], 1)
+        rows = plot_taxonomy_sankey.sankey_links_table(data, self.LEVELS)
+        other = [r for r in rows if r['target'] == plot_taxonomy_sankey.OTHER_LABEL]
+        self.assertEqual(len(other), 1)
+        self.assertEqual(other[0]['sequences'], 1)
+        self.assertEqual(other[0]['target_lineage'], plot_taxonomy_sankey.OTHER_LABEL)
+
+    def test_write_table(self):
+        rows = plot_taxonomy_sankey.sankey_links_table([(2, ['A'])], self.LEVELS)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'x_sankey.tsv')
+            plot_taxonomy_sankey.write_links_table(rows, out)
+            with open(out) as f:
+                lines = f.read().splitlines()
+        self.assertEqual(lines[0], 'source_level\tsource\ttarget_level\ttarget\ttarget_lineage\tsequences')
+        self.assertEqual(lines[1], 'root\tAll sequences\trealm\tA\tA\t2')
+
+
+
+class TestKronaTable(unittest.TestCase):
+    """The table written with --output-krona holds the plotted (reduced) paths."""
+
+    def test_merges_paths_after_reduction(self):
+        data = [(1, ['A', 'x', 'p']), (2, ['A', 'x', 'q']), (1, ['B', 'y'])]
+        data = plot_taxonomy_sankey.truncate_to_stop_level(data, ['l1', 'l2', 'l3'], 'l2')
+        data = plot_taxonomy_sankey.apply_top_hits(data, 1)
+        rows = plot_taxonomy_sankey.krona_counts(data)
+        self.assertEqual(rows, [(3, ['A', 'x']), (1, [plot_taxonomy_sankey.OTHER_LABEL])])
+
+    def test_totals_match_sankey_root(self):
+        data = plot_taxonomy_sankey.apply_top_hits([(3, ['A', 'x']), (2, ['A', 'z']), (1, ['B', 'y'])], 1)
+        rows = plot_taxonomy_sankey.krona_counts(data)
+        nodes, links = plot_taxonomy_sankey.build_sankey_data(data)
+        root_total = sum(l['value'] for l in links if nodes[l['source']] == 'All sequences')
+        self.assertEqual(sum(c for c, _ in rows), root_total)
+        self.assertIn((2, ['A', plot_taxonomy_sankey.OTHER_LABEL]), rows)
+
+    def test_write_krona_table_roundtrip(self):
+        """The Krona table is read back by read_tsv_taxonomy as Krona format."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'x_counts.tsv')
+            plot_taxonomy_sankey.write_krona_table([(3, ['A', 'x']), (1, ['Other'])], out)
+            with open(out) as f:
+                self.assertEqual(f.read(), '3\tA\tx\n1\tOther\n')
+            self.assertEqual(plot_taxonomy_sankey.read_tsv_taxonomy(out), [(3, 'A;x'), (1, 'Other')])
+
+    def test_cli_writes_krona(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = os.path.join(tmp, 'in.tsv')
+            with open(inp, 'w') as f:
+                f.write('ID\tCluster_rep\tSource_lineage\n'
+                        'a\ta\td__Bacteria;p__Bacillota;c__Bacilli;o__X\n'
+                        'b\ta\td__Bacteria;p__Bacillota;c__Bacilli;o__Y\n'
+                        'c\tc\td__Bacteria;p__Bacillota;c__Clostridia;o__Z\n')
+            krona = os.path.join(tmp, 'k_counts.tsv')
+            argv = ['plot_taxonomy_sankey.py', '--input', inp, '--output', os.path.join(tmp, 'k_sankey.html'),
+                    '--taxonomy-column', 'Source_lineage', '--stop-level', 'class', '--top-hits', '20',
+                    '--reps-only', '--output-krona', krona,
+                    '--levels', 'domain', 'phylum', 'class', 'order']
+            try:
+                import plotly  # noqa: F401
+            except ImportError:
+                self.skipTest('plotly not installed')
+            old = sys.argv
+            sys.argv = argv
+            try:
+                plot_taxonomy_sankey.main()
+            finally:
+                sys.argv = old
+            with open(krona) as f:
+                lines = sorted(f.read().splitlines())
+        self.assertEqual(lines, ['1\td__Bacteria\tp__Bacillota\tc__Bacilli', '1\td__Bacteria\tp__Bacillota\tc__Clostridia'])
 
 
 if __name__ == '__main__':

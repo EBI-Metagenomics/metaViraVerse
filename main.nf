@@ -36,6 +36,8 @@ params {
     input: Channel<SamplesheetRow>?                 // MGnify samplesheet (CSV, JSON or YAML)
     third_party_input: Channel<ThirdPartyRow>?      // third-party samplesheet
     catalogues_metadata: Path
+    analyses_metadata: Path?                        // metadata of MGnify analyses (ERZ...): accession, study_id, sample_id, biome_id
+    contigs_taxonomy: Path?                         // concatenated CAT_pack contig taxonomy TSVs: '# contig', 'lineage'
     outdir: String
 
     // Pre-processing
@@ -110,6 +112,12 @@ params {
     incsearch_db: Path?
     mobsearch_db: Path?
     mobsuite_db: Path?
+
+    // README.md of the catalogue (title section)
+    catalogue_name: String?
+    catalogue_version: String?
+    catalogue_website_url: String?
+    source_catalogues: String?      // comma-separated URLs of the source MAG catalogues
 
     // MultiQC
     multiqc_config: Path?
@@ -349,6 +357,11 @@ output {
             r.vjdb_clusters_csv >> "${r.meta.id}/clustering/"
 
             r.final_gff >> "${r.meta.id}/cluster_representatives/viruses_reps_annotated.gff.gz"
+            r.hq_gff_gz >> "${r.meta.id}/cluster_representatives/"
+            r.hq_gff_tbi >> "${r.meta.id}/cluster_representatives/"
+            // proteins annotated per database (all and high-quality reps), for the website
+            r.annotation_stats >> "${r.meta.id}/cluster_representatives/functional_annotation/website/"
+            r.hq_annotation_stats >> "${r.meta.id}/cluster_representatives/functional_annotation/website/"
             r.index.fna_gz >> "${r.meta.id}/cluster_representatives/"
             r.index.fna_fai >> "${r.meta.id}/cluster_representatives/"
             r.index.fna_gzi >> "${r.meta.id}/cluster_representatives/"
@@ -365,6 +378,7 @@ output {
             r.taxonomy.genomad_counts >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/"
             r.taxonomy.genomad_plots?.krona >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/"
             r.taxonomy.genomad_plots?.sankey >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/"
+            r.taxonomy.genomad_plots?.sankey_table >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/"
             r.taxonomy.genomad_plots?.itol_tree >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/itol_genomad/"
             r.taxonomy.genomad_plots?.itol_labels >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/itol_genomad/"
             r.taxonomy.genomad_plots?.itol_counts >> "${r.meta.id}/cluster_representatives/taxonomy/genomad/itol_genomad/"
@@ -378,6 +392,7 @@ output {
             r.taxonomy.viphogs_counts >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/"
             r.taxonomy.viphogs_plots?.krona >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/"
             r.taxonomy.viphogs_plots?.sankey >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/"
+            r.taxonomy.viphogs_plots?.sankey_table >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/"
             r.taxonomy.viphogs_plots?.itol_tree >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/itol_viphogs/"
             r.taxonomy.viphogs_plots?.itol_labels >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/itol_viphogs/"
             r.taxonomy.viphogs_plots?.itol_counts >> "${r.meta.id}/cluster_representatives/taxonomy/viphogs/itol_viphogs/"
@@ -388,6 +403,7 @@ output {
             r.taxonomy.vitap_counts >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/"
             r.taxonomy.vitap_plots?.krona >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/"
             r.taxonomy.vitap_plots?.sankey >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/"
+            r.taxonomy.vitap_plots?.sankey_table >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/"
             r.taxonomy.vitap_plots?.itol_tree >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/itol_vitap/"
             r.taxonomy.vitap_plots?.itol_labels >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/itol_vitap/"
             r.taxonomy.vitap_plots?.itol_counts >> "${r.meta.id}/cluster_representatives/taxonomy/vitap/itol_vitap/"
@@ -398,15 +414,28 @@ output {
             r.hosts.iphop_genome >> "${r.meta.id}/cluster_representatives/host_detection/iphop/${r.hosts.iphop_genome?.name}.csv"
             r.hosts.iphop_genus >> "${r.meta.id}/cluster_representatives/host_detection/iphop/${r.hosts.iphop_genus?.name}.csv"
             r.hosts.iphop_genome_sankey >> "${r.meta.id}/cluster_representatives/host_detection/iphop/"
-            r.hosts.iphop_genome_reduced_sankey >> "${r.meta.id}/cluster_representatives/host_detection/iphop/"
             r.hosts.iphop_genus_sankey >> "${r.meta.id}/cluster_representatives/host_detection/iphop/"
-            r.hosts.iphop_genus_reduced_sankey >> "${r.meta.id}/cluster_representatives/host_detection/iphop/"
+            r.hosts.iphop_genome_sankey_table >> "${r.meta.id}/cluster_representatives/host_detection/iphop/"
+            r.hosts.iphop_genus_sankey_table >> "${r.meta.id}/cluster_representatives/host_detection/iphop/"
+            // reduced (class level, top 20 taxa per level) plots for the website, with the table they are drawn from
+            r.hosts.iphop_genome_reduced_sankey >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genome_reduced_sankey_table >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genome_reduced_counts >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genome_reduced_krona >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genus_reduced_sankey >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genus_reduced_sankey_table >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genus_reduced_counts >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
+            r.hosts.iphop_genus_reduced_krona >> "${r.meta.id}/cluster_representatives/host_detection/iphop/website/"
             // host prediction: SpacePHARER (--predict_host_from_custom_spacers)
             r.hosts.spacepharer_predictions >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/"
             r.hosts.spacepharer >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/"
             r.hosts.spacepharer_lineage_json >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/"
             r.hosts.spacepharer_sankey >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/"
-            r.hosts.spacepharer_reduced_sankey >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/"
+            r.hosts.spacepharer_sankey_table >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/"
+            r.hosts.spacepharer_reduced_sankey >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/website/"
+            r.hosts.spacepharer_reduced_sankey_table >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/website/"
+            r.hosts.spacepharer_reduced_counts >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/website/"
+            r.hosts.spacepharer_reduced_krona >> "${r.meta.id}/cluster_representatives/host_detection/spacepharer/website/"
 
             // proteins: AMR (one report per tool), HMMER, phams
             r.proteins.amrfinderplus_tsv >> "${r.meta.id}/cluster_representatives/functional_annotation/amr/${r.meta.id}_amrfinderplus.tsv"
@@ -489,8 +518,21 @@ output {
             r.viruses_metadata >> "viruses/"
             r.viruses_cluster_stats >> "viruses/"
             r.plasmids_metadata >> "plasmids/"
-            r.viruses_source_sankey >> "${r.viral_meta.id}/"
-            r.plasmids_source_sankey >> "${r.plasmid_meta.id}/"
+            // taxonomy of the viruses' source genomes: full, and reduced for the website
+            r.viruses_source_sankey >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.viruses_source_sankey_table >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.viruses_source_reduced_sankey >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.viruses_source_reduced_sankey_table >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.viruses_source_reduced_counts >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.viruses_source_reduced_krona >> "${r.viral_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            // taxonomy of the plasmids' source genomes: full, and reduced for the website
+            r.plasmids_source_sankey >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.plasmids_source_sankey_table >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/"
+            r.plasmids_source_reduced_sankey >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.plasmids_source_reduced_sankey_table >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.plasmids_source_reduced_counts >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.plasmids_source_reduced_krona >> "${r.plasmid_meta.id}/cluster_representatives/host_detection/source_genomes/website/"
+            r.readme >> "README.md"
         }
     }
 
